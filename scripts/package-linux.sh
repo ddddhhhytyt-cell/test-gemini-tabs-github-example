@@ -18,7 +18,6 @@ case "$suffix" in
   x86) make_native_packages=false; arch_name=i686 ;;
   x86_64) make_native_packages=true; deb_arch=amd64; rpm_arch=x86_64; arch_name=x86_64 ;;
   aarch64) make_native_packages=true; deb_arch=arm64; rpm_arch=aarch64; arch_name=aarch64 ;;
-  riscv64) make_native_packages=true; deb_arch=riscv64; rpm_arch=riscv64; arch_name=riscv64 ;;
   *) echo "Unsupported Linux architecture: $suffix" >&2; exit 1 ;;
 esac
 
@@ -75,7 +74,7 @@ EOF
   }]
 }
 EOF
-  flatpak-builder --force-clean --install-deps-from=flathub \
+  flatpak-builder --user --force-clean --install-deps-from=flathub \
     --repo="$root/repo" "$root/flatpak-build" "$root/flatpak-manifest.json"
   flatpak build-bundle "$root/repo" "$dist/program-linux-${suffix}.flatpak" "$app_id" stable --arch="$app_arch"
 

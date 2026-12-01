@@ -7,9 +7,6 @@
 - program-linux-aarch64.pkg.tar.zst — пакет Arch Linux для ARM64
 - program-linux-aarch64.rpm — пакет RPM для ARM64
 - program-linux-aarch64.tar.gz — архив программы для Linux ARM64
-- program-linux-riscv64.deb — пакет Debian/Ubuntu для RISC-V 64
-- program-linux-riscv64.rpm — пакет RPM для RISC-V 64
-- program-linux-riscv64.tar.gz — архив программы для Linux RISC-V 64
 - program-linux-x86_64.AppImage — портативное приложение для Linux x86-64
 - program-linux-x86_64.deb — пакет Debian/Ubuntu для x86-64
 - program-linux-x86_64.flatpak — пакет Flatpak для x86-64
