@@ -1,0 +1,317 @@
+name: Publish release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build-linux:
+    name: Build Linux ${{ matrix.suffix }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: i686-unknown-linux-gnu
+            suffix: x86
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            suffix: x86_64
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            suffix: aarch64
+          - runner: ubuntu-24.04
+            target: riscv64gc-unknown-linux-gnu
+            suffix: riscv64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux build and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libasound2-dev libudev-dev libwayland-dev libx11-dev libxkbcommon-dev ruby ruby-dev rpm zstd curl flatpak flatpak-builder
+          sudo gem install --no-document fpm
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          if [ "${{ matrix.target }}" = "i686-unknown-linux-gnu" ]; then
+            sudo dpkg --add-architecture i386
+            sudo apt-get update
+            sudo apt-get install -y gcc-multilib g++-multilib libasound2-dev:i386 libudev-dev:i386 libwayland-dev:i386 libx11-dev:i386 libxkbcommon-dev:i386
+          fi
+
+      - name: Install cross
+        if: matrix.target == 'riscv64gc-unknown-linux-gnu'
+        run: cargo install cross --locked
+
+      - name: Build release
+        run: |
+          if [ "${{ matrix.target }}" = "riscv64gc-unknown-linux-gnu" ]; then
+            cross build --locked --release --target "${{ matrix.target }}"
+          elif [ "${{ matrix.target }}" = "i686-unknown-linux-gnu" ]; then
+            export PKG_CONFIG_ALLOW_CROSS=1
+            export PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig
+            cargo build --locked --release --target "${{ matrix.target }}"
+          else
+            cargo build --locked --release --target "${{ matrix.target }}"
+          fi
+
+      - name: Package Linux release files
+        run: bash scripts/package-linux.sh "${{ matrix.suffix }}" "target/${{ matrix.target }}/release/test-gemini-tabs"
+
+      - name: Upload Linux release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ matrix.suffix }}
+          path: dist/*
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows ${{ matrix.suffix }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: i686-pc-windows-msvc
+            suffix: x86
+            wix_arch: x86
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            suffix: x64
+            wix_arch: x64
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            suffix: arm64
+            wix_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build release
+        run: cargo build --locked --release --target ${{ matrix.target }}
+
+      - name: Package Windows release files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist, "dist/portable" | Out-Null
+          $executable = "target/${{ matrix.target }}/release/test-gemini-tabs.exe"
+          Copy-Item $executable "dist/portable/test-gemini-tabs.exe"
+          Copy-Item README.md, installers.md dist/portable/
+          Compress-Archive -Path dist/portable/* -DestinationPath "dist/program-windows-${{ matrix.suffix }}-portable.zip" -Force
+          dotnet tool install --global wix --version 5.0.2
+          $version = $env:GITHUB_REF_NAME.TrimStart("v")
+          wix build installer-x86.wxs -arch ${{ matrix.wix_arch }} -d "ProductVersion=$version" -d "SourceExecutable=$((Resolve-Path $executable).Path)" -o "dist/program-windows-${{ matrix.suffix }}.msi"
+
+      - name: Upload Windows release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-${{ matrix.suffix }}
+          path: dist/program-windows-*
+          if-no-files-found: error
+
+  build-freebsd:
+    name: Build FreeBSD ${{ matrix.suffix }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            rust_target: x86_64-unknown-freebsd
+            suffix: x86_64
+          - arch: aarch64
+            rust_target: aarch64-unknown-freebsd
+            suffix: aarch64
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build FreeBSD binary
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.2"
+          arch: ${{ matrix.arch }}
+          copyback: true
+          run: |
+            pkg install -y curl pkgconf libX11 wayland libxkbcommon
+            curl --fail --location https://sh.rustup.rs -o /tmp/rustup-init.sh
+            sh /tmp/rustup-init.sh -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+            cargo build --locked --release --target ${{ matrix.rust_target }}
+            mkdir -p dist
+            tar -czf "dist/program-freebsd-${{ matrix.suffix }}.tar.gz" -C "target/${{ matrix.rust_target }}/release" test-gemini-tabs
+
+      - name: Upload FreeBSD release file
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-freebsd-${{ matrix.suffix }}
+          path: dist/program-freebsd-${{ matrix.suffix }}.tar.gz
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS universal image
+    runs-on: macos-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+
+      - name: Build universal binary and DMG
+        run: |
+          cargo build --locked --release --target x86_64-apple-darwin
+          cargo build --locked --release --target aarch64-apple-darwin
+          app_bundle="dist/dmg-root/test-gemini-tabs.app"
+          mkdir -p "$app_bundle/Contents/MacOS"
+          lipo -create \
+            target/x86_64-apple-darwin/release/test-gemini-tabs \
+            target/aarch64-apple-darwin/release/test-gemini-tabs \
+            -output "$app_bundle/Contents/MacOS/test-gemini-tabs"
+          chmod +x "$app_bundle/Contents/MacOS/test-gemini-tabs"
+          release_version="${GITHUB_REF_NAME#v}"
+          cat > "$app_bundle/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>test-gemini-tabs</string>
+            <key>CFBundleIdentifier</key>
+            <string>org.example.test-gemini-tabs</string>
+            <key>CFBundleName</key>
+            <string>test-gemini-tabs</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleVersion</key>
+            <string>${release_version}</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+          </dict>
+          </plist>
+          PLIST
+          hdiutil create -volname test-gemini-tabs -srcfolder dist/dmg-root \
+            -ov -format UDZO dist/program-macos-universal.dmg
+
+      - name: Upload macOS release file
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-universal
+          path: dist/program-macos-universal.dmg
+          if-no-files-found: error
+
+  build-web:
+    name: Build web version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust and WebAssembly target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install Trunk
+        uses: jetli/trunk-action@v0.5.0
+        with:
+          version: latest
+
+      - name: Build web app
+        run: trunk build web/index.html --release --dist dist/web --public-url ./
+
+      - name: Package web release
+        run: |
+          rm -f dist/web/.trunk-lock
+          cp README.md installers.md dist/web/
+          cd dist
+          zip -qr program-web.zip web
+
+      - name: Upload web release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-web
+          path: dist/program-web.zip
+          if-no-files-found: error
+
+      - name: Upload website for Pages
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-site
+          path: dist/web/
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub release
+    needs: [build-linux, build-windows, build-freebsd, build-macos, build-web]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify release manifest and generate checksums
+        run: |
+          sed -n 's/^- \([^ ]*\).*/\1/p' need-installers.md \
+            | grep -v '^SHA256SUMS.txt$' | sort > expected-assets.txt
+          find dist -maxdepth 1 -type f -printf '%f\n' | sort > actual-assets.txt
+          diff -u expected-assets.txt actual-assets.txt
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*
+
+  deploy-web:
+    name: Deploy web version to GitHub Pages
+    needs: build-web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Download website
+        uses: actions/download-artifact@v4
+        with:
+          name: web-site
+          path: dist/web
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/web
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

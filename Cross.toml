@@ -1,0 +1,6 @@
+[target.riscv64gc-unknown-linux-gnu]
+pre-build = [
+  "dpkg --add-architecture riscv64",
+  "apt-get update",
+  "apt-get install --assume-yes --no-install-recommends libasound2-dev:riscv64 libudev-dev:riscv64 libwayland-dev:riscv64 libx11-dev:riscv64 libxkbcommon-dev:riscv64",
+]

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="test-gemini-tabs"
+    Manufacturer="test-gemini-tabs"
+    Version="$(var.ProductVersion)"
+    UpgradeCode="{A5D89F9D-3E7A-4C3D-9A5E-2EB99B7A1C10}">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFilesFolder">
+      <Directory Id="INSTALLFOLDER" Name="test-gemini-tabs">
+        <Component Id="MainExecutable" Guid="{8A5A7A41-55F7-4C8D-B2D6-20D4A8D7F1C3}">
+          <File
+            Id="TestGeminiTabsExecutable"
+            Name="test-gemini-tabs.exe"
+            Source="$(var.SourceExecutable)"
+            KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="test-gemini-tabs" Level="1">
+      <ComponentRef Id="MainExecutable" />
+    </Feature>
+  </Package>
+</Wix>

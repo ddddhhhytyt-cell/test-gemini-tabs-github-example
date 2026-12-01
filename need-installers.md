@@ -1,0 +1,27 @@
+- program-freebsd-aarch64.tar.gz — архив программы для FreeBSD на ARM64
+- program-freebsd-x86_64.tar.gz — архив программы для FreeBSD на x86-64
+- program-linux-x86.tar.gz — архив программы для Linux x86 (32-bit)
+- program-linux-aarch64.AppImage — портативное приложение для Linux ARM64
+- program-linux-aarch64.deb — пакет Debian/Ubuntu для ARM64
+- program-linux-aarch64.flatpak — пакет Flatpak для ARM64
+- program-linux-aarch64.pkg.tar.zst — пакет Arch Linux для ARM64
+- program-linux-aarch64.rpm — пакет RPM для ARM64
+- program-linux-aarch64.tar.gz — архив программы для Linux ARM64
+- program-linux-riscv64.deb — пакет Debian/Ubuntu для RISC-V 64
+- program-linux-riscv64.rpm — пакет RPM для RISC-V 64
+- program-linux-riscv64.tar.gz — архив программы для Linux RISC-V 64
+- program-linux-x86_64.AppImage — портативное приложение для Linux x86-64
+- program-linux-x86_64.deb — пакет Debian/Ubuntu для x86-64
+- program-linux-x86_64.flatpak — пакет Flatpak для x86-64
+- program-linux-x86_64.pkg.tar.zst — пакет Arch Linux для x86-64
+- program-linux-x86_64.rpm — пакет RPM для x86-64
+- program-linux-x86_64.tar.gz — архив программы для Linux x86-64
+- program-macos-universal.dmg — установщик macOS универсальной архитектуры
+- program-windows-x86-portable.zip — портативная версия для Windows x86 (32-bit)
+- program-windows-x86.msi — установщик MSI для Windows x86 (32-bit)
+- program-windows-arm64-portable.zip — портативная версия для Windows ARM64
+- program-windows-arm64.msi — установщик MSI для Windows ARM64
+- program-windows-x64-portable.zip — портативная версия для Windows x86-64
+- program-windows-x64.msi — установщик MSI для Windows x86-64
+- program-web.zip — веб-сборка
+- SHA256SUMS.txt — список контрольных сумм файлов релиза
