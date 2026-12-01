@@ -1,4 +1,3 @@
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
 use device_query::{DeviceQuery, DeviceState};
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use fs2::FileExt;
@@ -33,14 +32,14 @@ impl Square {
             .collect();
 
         const PALETTE: &[[u8; 3]] = &[
-            [59, 130, 246], // Синий
-            [16, 185, 129], // Изумрудный
-            [245, 158, 11], // Янтарный
-            [239, 68, 68],  // Красный
-            [139, 92, 246], // Фиолетовый
-            [236, 72, 153], // Розовый
-            [14, 165, 233], // Голубой
-            [249, 115, 22], // Оранжевый
+            [59, 130, 246],  // Синий
+            [16, 185, 129],  // Изумрудный
+            [245, 158, 11],  // Янтарный
+            [239, 68, 68],   // Красный
+            [139, 92, 246],  // Фиолетовый
+            [236, 72, 153],  // Розовый
+            [14, 165, 233],  // Голубой
+            [249, 115, 22],  // Оранжевый
         ];
         let color = PALETTE[rng.random_range(0..PALETTE.len())];
 
@@ -133,8 +132,12 @@ impl IpcBus {
 
     fn with_state<R>(&mut self, f: impl FnOnce(&mut SharedState) -> R) -> Option<R> {
         self.file.lock_exclusive().ok()?;
-        let len =
-            u32::from_le_bytes([self.mmap[0], self.mmap[1], self.mmap[2], self.mmap[3]]) as usize;
+        let len = u32::from_le_bytes([
+            self.mmap[0],
+            self.mmap[1],
+            self.mmap[2],
+            self.mmap[3],
+        ]) as usize;
 
         let mut state: SharedState = if len > 0 && len + 4 <= SHM_SIZE {
             serde_json::from_slice(&self.mmap[4..4 + len]).unwrap_or_default()
@@ -168,7 +171,6 @@ struct SquaresApp {
     window_id: u64,
     squares: Vec<Square>,
     ipc: Option<IpcBus>,
-    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     device_state: DeviceState,
     use_global_mouse: bool,
     calibrated_origin_px: [i32; 2],
@@ -185,7 +187,6 @@ impl SquaresApp {
             window_id,
             squares,
             ipc: IpcBus::new(),
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
             device_state: DeviceState::new(),
             use_global_mouse: false,
             calibrated_origin_px: [0, 0],
@@ -238,13 +239,7 @@ impl SquaresApp {
     }
 
     /// Рисует один квадрат с 5 символами внутри
-    fn draw_square(
-        painter: &egui::Painter,
-        rect: Rect,
-        square: &Square,
-        alpha: f32,
-        elevated: bool,
-    ) {
+    fn draw_square(painter: &egui::Painter, rect: Rect, square: &Square, alpha: f32, elevated: bool) {
         let rounding = CornerRadius::same(10);
 
         if elevated {
@@ -257,8 +252,12 @@ impl SquaresApp {
         }
 
         let base = square.fill_color();
-        let fill =
-            Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), (255.0 * alpha) as u8);
+        let fill = Color32::from_rgba_unmultiplied(
+            base.r(),
+            base.g(),
+            base.b(),
+            (255.0 * alpha) as u8,
+        );
         let stroke_color = Color32::from_rgba_unmultiplied(
             255,
             255,
@@ -290,38 +289,28 @@ impl eframe::App for SquaresApp {
         let ppp = ui.ctx().pixels_per_point();
 
         // 1. Читаем глобальное положение курсора и состояние кнопок мыши
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         let mouse = self.device_state.get_mouse();
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         let cursor_px = [mouse.coords.0, mouse.coords.1];
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         let global_mouse_down = mouse.button_pressed.iter().any(|&pressed| pressed);
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         if global_mouse_down {
             self.use_global_mouse = true;
         }
         let egui_primary_down = ui.ctx().input(|i| i.pointer.primary_down());
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         let is_mouse_down = if self.use_global_mouse {
             global_mouse_down
         } else {
             egui_primary_down
         };
-        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-        let is_mouse_down = egui_primary_down;
 
         // 2. Определяем экранные границы клиентской области текущего окна (в физических пикселях)
         if let Some(local_pos) = ui.ctx().input(|i| i.pointer.latest_pos()) {
-            #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
             self.calibrated_origin_px = [
                 cursor_px[0] - (local_pos.x * ppp).round() as i32,
                 cursor_px[1] - (local_pos.y * ppp).round() as i32,
             ];
         }
 
-        let screen_rect_pt = ui
-            .ctx()
-            .input(|i| i.viewport().inner_rect.unwrap_or(Rect::ZERO));
+        let screen_rect_pt = ui.ctx().input(|i| i.viewport().inner_rect.unwrap_or(Rect::ZERO));
         let window_rect_px = if let Some(inner) = ui.ctx().input(|i| i.viewport().inner_rect) {
             [
                 (inner.min.x * ppp).round() as i32,
@@ -338,16 +327,10 @@ impl eframe::App for SquaresApp {
             ]
         };
 
-        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         let local_cursor_pos = Pos2::new(
             (cursor_px[0] - window_rect_px[0]) as f32 / ppp,
             (cursor_px[1] - window_rect_px[1]) as f32 / ppp,
         );
-        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-        let local_cursor_pos = ui
-            .ctx()
-            .input(|i| i.pointer.latest_pos())
-            .unwrap_or(Pos2::ZERO);
 
         // 3. Синхронизация с общим состоянием (IPC между окнами)
         let my_id = self.window_id;
@@ -383,7 +366,7 @@ impl eframe::App for SquaresApp {
                         incoming_transfers.push(state.pending_transfers.remove(i));
                     } else if state.pending_transfers[i].source_window_id == my_id
                         && now.saturating_sub(state.pending_transfers[i].created_at_ms)
-                            > STALE_TIMEOUT_MS
+                        > STALE_TIMEOUT_MS
                     {
                         reclaimed_squares.push(state.pending_transfers.remove(i).square);
                     } else {
@@ -434,7 +417,7 @@ impl eframe::App for SquaresApp {
 
                 state.active_drag.clone()
             })
-            .flatten()
+                .flatten()
         } else {
             None
         };
